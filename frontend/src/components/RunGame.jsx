@@ -192,8 +192,7 @@ export default function RunGameSection() {
     const fullScreen = () => !!doc.querySelector("#game.on, #result.on, .modal.on");
     let wasFull = false;
     let wasRunning = false;
-    const align = () => {
-      const top = frame.current.getBoundingClientRect().top + window.scrollY - NAV_HEIGHT;
+    const scrollPage = (top) => {
       if (Math.abs(top - window.scrollY) < 1) return;
       if (window.__lenis) {
         // Lenis measures the page lazily; the frame may have just changed its height.
@@ -201,14 +200,19 @@ export default function RunGameSection() {
         window.__lenis.scrollTo(top, { immediate: true, force: true });
       } else window.scrollTo(0, top);
     };
+    // The game's top, or the page right below the game, just under the navbar.
+    const align = () => scrollPage(frame.current.getBoundingClientRect().top + window.scrollY - NAV_HEIGHT);
+    const alignBelow = () => scrollPage(frame.current.getBoundingClientRect().bottom + window.scrollY - NAV_HEIGHT);
+    let leaveDown = false;
 
     const enter = () => {
       if (fsRef.current) return;
       setFs(true);
       requestNativeFullscreen(section.current);
     };
-    const exit = () => {
+    const exit = (down = false) => {
       if (!fsRef.current) return;
+      leaveDown = down;
       exitNativeFullscreen();
       setFs(false);
     };
@@ -240,10 +244,19 @@ export default function RunGameSection() {
           update();
           return;
         }
-        // Back on the page: the game stays where the player is looking.
+        // Back on the page: the game stays where the player is looking, or the page goes on below it
+        // when full screen was left by scrolling past the end.
         wasFull = false;
         update();
-        if (!fullScreen()) align();
+        const down = leaveDown;
+        leaveDown = false;
+        // Wait until the frame is back in the page at its own height.
+        requestAnimationFrame(() =>
+          requestAnimationFrame(() => {
+            if (down) alignBelow();
+            else if (!fullScreen()) align();
+          }),
+        );
       },
     };
 
@@ -272,18 +285,51 @@ export default function RunGameSection() {
     doc.addEventListener("keydown", onKey, true);
     window.addEventListener("keydown", onKey);
 
+    // In full screen the start and end screens scroll inside the game. Scrolling on past the end leaves
+    // full screen and carries on down the page; while running or on the score card nothing scrolls.
+    const scrollable = () => fsRef.current && !doc.querySelector("#game.on, #result.on, .modal.on");
+    const atEnd = () => doc.body.scrollTop + doc.body.clientHeight >= doc.body.scrollHeight - 2;
+    let pushed = 0;
+    let touchY = null;
+    const onTouchStart = (ev) => {
+      touchY = scrollable() && atEnd() ? ev.touches[0].clientY : null;
+    };
+    const onTouchMove = (ev) => {
+      if (touchY === null) return;
+      if (touchY - ev.touches[0].clientY > 90) {
+        touchY = null;
+        exit(true);
+      }
+    };
+
     // Wheel events inside an iframe never reach Lenis; pass them on, except while running (the page must stay put).
     const onWheel = (ev) => {
-      // In full screen the game scrolls itself; the rules scroll inside their own box.
-      if (fsRef.current || doc.querySelector(".modal.on")) return;
+      if (fsRef.current) {
+        if (!scrollable() || ev.deltaY <= 0 || !atEnd()) pushed = 0;
+        else if ((pushed += ev.deltaY) > 250) {
+          pushed = 0;
+          exit(true);
+        }
+        return;
+      }
+      // The rules scroll inside their own box.
+      if (doc.querySelector(".modal.on")) return;
       if (ev.ctrlKey || Math.abs(ev.deltaX) > Math.abs(ev.deltaY)) return;
       ev.preventDefault();
       if (doc.querySelector("#game.on")) return;
       window.dispatchEvent(
-        new WheelEvent("wheel", { deltaX: ev.deltaX, deltaY: ev.deltaY, deltaMode: ev.deltaMode, bubbles: true, cancelable: true }),
+        new WheelEvent("wheel", {
+          deltaX: ev.deltaX,
+          deltaY: ev.deltaY,
+          deltaMode: ev.deltaMode,
+          bubbles: true,
+          cancelable: true,
+        }),
       );
     };
     doc.addEventListener("wheel", onWheel, { passive: false });
+    doc.addEventListener("touchstart", onTouchStart, { passive: true });
+    doc.addEventListener("touchmove", onTouchMove, { passive: true });
 
     cleanup.current = () => {
       resizes.disconnect();
@@ -296,6 +342,8 @@ export default function RunGameSection() {
       doc.removeEventListener("keydown", onKey, true);
       window.removeEventListener("keydown", onKey);
       doc.removeEventListener("wheel", onWheel);
+      doc.removeEventListener("touchstart", onTouchStart);
+      doc.removeEventListener("touchmove", onTouchMove);
     };
   };
 
