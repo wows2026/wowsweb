@@ -23,6 +23,7 @@ from pydantic import BaseModel, field_validator
 
 from shopify_client import storefront_query, admin_query, ShopifyError
 from checkout import build_router as build_checkout_router
+from run_game import build_router as build_run_router
 
 mongo_url = os.environ["MONGO_URL"]
 client = AsyncIOMotorClient(mongo_url)
@@ -810,6 +811,7 @@ async def contact_message(input: ContactMessage):
 
 
 api_router.include_router(build_checkout_router(db, send_email))
+api_router.include_router(build_run_router(db))
 app.include_router(api_router)
 
 app.add_middleware(

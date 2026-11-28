@@ -21,6 +21,7 @@ const ContactPage = lazy(() => import("@/pages/ContactPage"));
 const LegalPage = lazy(() => import("@/pages/LegalPage"));
 const CheckoutPage = lazy(() => import("@/pages/CheckoutPage"));
 const CheckoutReturnPage = lazy(() => import("@/pages/CheckoutReturnPage"));
+const RunGamePage = lazy(() => import("@/components/RunGame").then((m) => ({ default: m.RunGamePage })));
 
 function ScrollToTop() {
   const { pathname } = useLocation();
@@ -78,6 +79,16 @@ function Site({ unlocked, onUnlock }) {
   const { pathname } = useLocation();
   const open = useSiteOpen();
   const locked = !unlocked && !open && !pathname.startsWith("/legal/");
+
+  // The giveaway game and its admin are full-screen pages of their own, open even while the shop is locked.
+  const page = pathname.replace(/\/+$/, "");
+  if (page === "/run" || page === "/admin") {
+    return (
+      <Suspense fallback={<div className="fixed inset-0 bg-[#111111]" />}>
+        <RunGamePage admin={page === "/admin"} />
+      </Suspense>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-[#E8E8E8] font-sans text-[#0D0D0D] antialiased">
