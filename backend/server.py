@@ -9,7 +9,6 @@ from html.parser import HTMLParser
 from urllib.parse import urlparse
 from pathlib import Path
 from typing import Literal
-from datetime import datetime, timezone
 
 import httpx
 from dotenv import load_dotenv
@@ -747,13 +746,13 @@ class UnlockInput(BaseModel):
     password: str
 
 
-# The drop opens the site for everyone at this moment; before it, only the early-access password does.
-SITE_OPEN_AT = datetime.fromisoformat(os.environ.get("SITE_OPEN_AT", "2026-11-11T11:11:00+01:00"))
+# A manual switch: the site stays behind the early-access password until SITE_LOCKED is set to 0.
+SITE_LOCKED = os.environ.get("SITE_LOCKED", "1") != "0"
 
 
 @api_router.get("/site/status")
 async def site_status():
-    return {"locked": datetime.now(timezone.utc) < SITE_OPEN_AT, "opensAt": SITE_OPEN_AT.isoformat()}
+    return {"locked": SITE_LOCKED}
 
 
 @api_router.post("/auth/unlock")

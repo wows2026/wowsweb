@@ -44,12 +44,11 @@ function SiteLock({ locked, onUnlock }) {
   return <AnimatePresence>{locked && <LockScreen onUnlock={onUnlock} />}</AnimatePresence>;
 }
 
-// Drop time, Prague: 11. 11. 2026 11:11. The server's clock decides; the browser's clock is only the first guess.
-const DROP_AT = Date.parse("2026-11-11T11:11:00+01:00");
+// The server decides whether the site is open. Until it answers, or when it can't be reached, the site stays locked.
 const STATUS_POLL_MS = 30000;
 
-function useDropOpen() {
-  const [open, setOpen] = useState(() => Date.now() >= DROP_AT);
+function useSiteOpen() {
+  const [open, setOpen] = useState(false);
   useEffect(() => {
     let timer;
     let alive = true;
@@ -61,9 +60,8 @@ function useDropOpen() {
         if (!data.locked) return;
       } catch {
         if (!alive) return;
-        setOpen(Date.now() >= DROP_AT);
       }
-      // Visitors waiting on the lock screen get the site at the drop without reloading.
+      // Visitors waiting on the lock screen get the site as soon as it opens, without reloading.
       timer = setTimeout(check, STATUS_POLL_MS);
     };
     check();
@@ -78,7 +76,7 @@ function useDropOpen() {
 // While locked the site isn't rendered at all, so there is nothing to scroll to behind the lock screen.
 function Site({ unlocked, onUnlock }) {
   const { pathname } = useLocation();
-  const open = useDropOpen();
+  const open = useSiteOpen();
   const locked = !unlocked && !open && !pathname.startsWith("/legal/");
 
   return (
