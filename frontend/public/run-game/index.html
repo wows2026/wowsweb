@@ -573,10 +573,11 @@ function apiDB(base){
   const adminCbs = new Set(), reloaders = new Set();
   const setAdmin = v => { if (!v){ pw = ''; store.set(''); } if (admin === v) return; admin = v; adminCbs.forEach(f => f(v)); };
   const req = async (path, o = {}) => {
-    const headers = { 'Content-Type': 'application/json' };
-    if (o.admin) headers['X-Admin-Password'] = pw;
+    const headers = { 'Content-Type': 'application/json' }, used = pw;
+    if (o.admin) headers['X-Admin-Password'] = used;
     const r = await fetch(base + path, { method: o.method || 'GET', headers, body: o.body ? JSON.stringify(o.body) : undefined });
-    if (r.status === 401 && o.admin && admin) setAdmin(false);
+    // only a password that is still the current one logs out (not a late answer to an older one)
+    if (r.status === 401 && o.admin && admin && used === pw) setAdmin(false);
     if (!r.ok){ const e = new Error('http_' + r.status); e.status = r.status; throw e; }
     return r.json();
   };
@@ -606,7 +607,8 @@ function apiDB(base){
     onAdmin(cb){
       adminCbs.add(cb); cb(admin);
       // a password saved earlier in this tab logs straight back in
-      if (pw) req('/admin/login', { method:'POST', admin:true }).then(() => setAdmin(true), () => setAdmin(false));
+      const saved = pw;
+      if (saved) req('/admin/login', { method:'POST', admin:true }).then(() => { if (pw === saved) setAdmin(true); }, () => { if (pw === saved) setAdmin(false); });
     }
   };
 }
@@ -1281,8 +1283,10 @@ $('#csvBtn').onclick = () => copy('rank;username;points;meters;verified\n' + all
 $('#podImgBtn').onclick = async () => {
   await fontsReady();
   const W=1080,H=1920,cnv=document.createElement('canvas'); cnv.width=W; cnv.height=H; const c=cnv.getContext('2d');
-  cardBg(c,W,H); drawLogo(c,W/2,120,110);
-  c.textAlign='center'; c.fillStyle=Y; c.font=AB(130); c.fillText('WINNERS', W/2, 440);
+  // plain dark grey, so the podium blocks and their numbers stand out
+  c.fillStyle='#1E1E1E'; c.fillRect(0,0,W,H); drawLogo(c,W/2,120,110);
+  c.textAlign='center'; c.fillStyle=Y; let ws=130; c.font=TITLE(ws); while (c.measureText('WINNERS').width > W-160 && ws > 60){ ws -= 4; c.font=TITLE(ws); }
+  c.fillText('WINNERS', W/2, 440); c.strokeStyle=Y; c.lineWidth=ws*0.05; c.lineJoin='round'; c.strokeText('WINNERS', W/2, 440);
   c.fillStyle=GR; c.font='800 36px "Helvetica Now", "Helvetica Now Display", "Helvetica Now Text", "Helvetica Neue", Helvetica, Arial, sans-serif'; c.fillText(C.gameName+' · GIVEAWAY', W/2, 510);
   const t = winners(), base = 1440;
   [{i:1,x:W/2-330,h:380,col:GR,tc:K},{i:0,x:W/2,h:540,col:Y,tc:K},{i:2,x:W/2+330,h:280,col:'#5c5c5c',tc:WH}].forEach(p => {
